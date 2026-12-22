@@ -13,6 +13,7 @@ from ddl_harvester.domain.models import (
     Column,
     DatabaseCatalog,
     EngineKind,
+    EnumType,
     ForeignKey,
     ObjectKind,
     Sequence,
@@ -74,6 +75,11 @@ class DdlSynthesizer:
             parts.append("CYCLE")
         return " ".join(parts) + ";"
 
+    def synthesize_enum(self, enum: EnumType, *, engine: EngineKind = EngineKind.POSTGRESQL) -> str:
+        qname = quote_qualified(enum.schema, enum.name, engine)
+        statement = f"CREATE TYPE {qname} AS ENUM ({', '.join(_literal(v) for v in enum.values)});"
+        return statement + (f"\nCOMMENT ON TYPE {qname} IS {_literal(enum.comment)};" if enum.comment else "")
+
     def is_synthesized(self, table: TableObject, *, engine: EngineKind) -> bool:
         """Whether the DDL of ``table`` is ours to change, and not what the database gave."""
         return not table.ddl.strip() or table.ddl == self.synthesize_table(table, engine=engine)
@@ -107,13 +113,21 @@ class DdlSynthesizer:
         if engine in (EngineKind.POSTGRESQL, EngineKind.DUCKDB):
             for schema in catalog.schemas:
                 blocks += [f"CREATE SCHEMA IF NOT EXISTS {quote_identifier(schema.name, engine)};", ""]
+        same_dialect = not target_dialect or target_dialect.lower() == engine.sqlglot_dialect
+        enums = [enum for schema in catalog.schemas for enum in schema.enums]
+        triggers = _trigger_statements(catalog) if engine is EngineKind.POSTGRESQL else []
+        if not same_dialect and (enums or triggers):
+            blocks += [f"-- Left out: enum types and triggers, which cannot be converted to {target_dialect}", ""]
+            enums, triggers = [], []
+        for enum in enums:
+            blocks += [self.synthesize_enum(enum, engine=engine), ""]
         for schema in catalog.schemas:
             for seq in schema.sequences:
                 blocks += [self.synthesize_sequence(seq, engine=engine), ""]
 
         def converted(sql: str) -> str:
             statement = sql if sql.endswith(";") else sql + ";"
-            if target_dialect and target_dialect.lower() != engine.sqlglot_dialect:
+            if target_dialect and not same_dialect:
                 return self.transpile(statement, source_engine=engine, target_dialect=target_dialect)
             return statement
 
@@ -139,7 +153,7 @@ class DdlSynthesizer:
             if not synthesized and engine in _INDEXES_APART and not self.is_synthesized(obj, engine=engine):
                 for index_sql in _index_statements(obj, engine):
                     blocks += [converted(index_sql), ""]
-        for statement in postponed:
+        for statement in postponed + triggers:
             blocks += [statement, ""]
         return "\n".join(blocks).rstrip() + "\n"
 
@@ -244,6 +258,31 @@ class DdlSynthesizer:
             kind = "MATERIALIZED VIEW" if view.kind is ObjectKind.MATERIALIZED_VIEW else "VIEW"
             stmt += f"\nCOMMENT ON {kind} {qname} IS '{escaped}';"
         return "\n".join([stmt, *_index_statements(view, engine)])
+
+
+def _literal(text: str) -> str:
+    escaped = text.replace("'", "''")
+    return f"'{escaped}'"
+
+
+def _trigger_statements(catalog: DatabaseCatalog) -> list[str]:
+    """The triggers of PostgreSQL, after the functions they call; a function several of them call comes once."""
+    engine = EngineKind.POSTGRESQL
+    functions: dict[str, None] = {}
+    statements: list[str] = []
+    for table in catalog.all_tables():
+        for trigger in table.triggers:
+            if not trigger.definition:
+                continue
+            if trigger.function_ddl:
+                functions[trigger.function_ddl.rstrip("; \n") + ";"] = None
+            statements.append(trigger.definition.rstrip("; \n") + ";")
+            if not trigger.enabled:
+                kind = {ObjectKind.VIEW: "VIEW", ObjectKind.FOREIGN_TABLE: "FOREIGN TABLE"}.get(table.kind, "TABLE")
+                qname = quote_qualified(table.schema, table.name, engine)
+                name = quote_identifier(trigger.name, engine)
+                statements.append(f"ALTER {kind} {qname} DISABLE TRIGGER {name};")
+    return [*functions, *statements]
 
 
 def _creation_order(catalog: DatabaseCatalog) -> list[TableObject]:

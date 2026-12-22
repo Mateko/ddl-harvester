@@ -6,7 +6,7 @@
 **Automated database DDL & metadata crawler for relational and analytical databases.**
 Developed by [Entitix](https://entitix.tech) as the database-side companion to [lineage-scanner](https://github.com/Mateko/lineage-scanner) — works completely standalone or directly powers Entitix's data modeling, column-level lineage, and governance catalog.
 
-Give `ddl-harvester` a connection URI, an Oracle TNS alias or descriptor, a `pg_service.conf` service, an ODBC connection string, or a multi-database YAML/TOML manifest. It connects in read-only mode, harvests schemas, tables, views, materialized views, typed columns, primary/foreign/unique/check constraints (not yet from Snowflake), indexes, partitions, triggers, sequences, native DDL, and view column-level lineage — and exports to the exact same output formats as `lineage-scanner` plus formatted SQL DDL.
+Give `ddl-harvester` a connection URI, an Oracle TNS alias or descriptor, a `pg_service.conf` service, an ODBC connection string, or a multi-database YAML/TOML manifest. It connects in read-only mode, harvests schemas, tables, views, materialized views, typed columns, primary/foreign/unique/check constraints, indexes, partitions, triggers, sequences, native DDL, and view column-level lineage — and exports to the exact same output formats as `lineage-scanner` plus formatted SQL DDL.
 
 ```text
 $ ddl-harvest crawl PROD_DW --user readonly --password-env ORACLE_PASSWORD -o ddl-report
@@ -161,7 +161,7 @@ When a schema cannot be read, the reports are still written, but `crawl`, `inven
 
 ## Outputs
 
-`ddl.sql` can be run on an empty database: tables come after those they refer to. It leaves out PostgreSQL enum types and triggers, so create those yourself.
+`ddl.sql` can be run on an empty database: tables come after those they refer to. For PostgreSQL it includes enum types, and triggers with the functions they call. Domains, composite types and extensions are left out, so create those first. With `--target-dialect` for another database, enum types and triggers are left out too.
 
 The default formats are `json`, `html`, `openlineage` and `sql`:
 

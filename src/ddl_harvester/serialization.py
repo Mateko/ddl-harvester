@@ -13,6 +13,7 @@ from ddl_harvester.domain.models import (
     DatabaseEndpoint,
     Diagnostic,
     EngineKind,
+    EnumType,
     ForeignKey,
     Index,
     ObjectKind,
@@ -100,6 +101,7 @@ def _schema_to_dict(schema: SchemaObject) -> dict[str, Any]:
         "complete": schema.complete,
         "tables": [_table_to_dict(t) for t in schema.tables],
         "sequences": [asdict(seq) for seq in schema.sequences],
+        "enums": [{**asdict(enum), "values": list(enum.values)} for enum in schema.enums],
     }
 
 
@@ -122,6 +124,15 @@ def _schema_from_dict(data: dict[str, Any]) -> SchemaObject:
                 cycle=bool(s.get("cycle", False)),
             )
             for s in data.get("sequences", [])
+        ),
+        enums=tuple(
+            EnumType(
+                schema=str(e.get("schema", data["name"])),
+                name=str(e["name"]),
+                values=tuple(str(v) for v in e.get("values", ())),
+                comment=str(e.get("comment") or ""),
+            )
+            for e in data.get("enums", [])
         ),
     )
 
@@ -161,7 +172,14 @@ def _table_to_dict(table: TableObject) -> dict[str, Any]:
             for idx in table.indexes
         ],
         "triggers": [
-            {"name": tr.name, "timing": tr.timing, "events": list(tr.events), "definition": tr.definition}
+            {
+                "name": tr.name,
+                "timing": tr.timing,
+                "events": list(tr.events),
+                "definition": tr.definition,
+                "function_ddl": tr.function_ddl,
+                "enabled": tr.enabled,
+            }
             for tr in table.triggers
         ],
         "partitioning": (
@@ -263,6 +281,8 @@ def _table_from_dict(data: dict[str, Any]) -> TableObject:
                 timing=str(tr.get("timing") or ""),
                 events=tuple(tr.get("events", ())),
                 definition=str(tr.get("definition") or ""),
+                function_ddl=str(tr.get("function_ddl") or ""),
+                enabled=bool(tr.get("enabled", True)),
             )
             for tr in data.get("triggers", [])
         ),
