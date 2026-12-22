@@ -234,6 +234,19 @@ class Trigger:
     timing: str = ""
     events: tuple[str, ...] = ()
     definition: str = ""
+    function_ddl: str = ""
+    """The statement that creates the function the trigger calls, where that is an object of its own."""
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class EnumType:
+    """A type with a fixed list of values that columns of the schema can have."""
+
+    schema: str
+    name: str
+    values: tuple[str, ...] = ()
+    comment: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,6 +320,7 @@ class SchemaObject:
     comment: str = ""
     tables: tuple[TableObject, ...] = ()
     sequences: tuple[Sequence, ...] = ()
+    enums: tuple[EnumType, ...] = ()
     complete: bool = True
     """``False`` when tables of the schema may be missing here: reading it failed or was cut short."""
 

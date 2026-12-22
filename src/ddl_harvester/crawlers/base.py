@@ -303,7 +303,10 @@ class DatabaseCrawler(ABC):
                 view_sql=redact_sql(table.view_sql),
                 storage_location=redact_sql(table.storage_location),
                 properties=tuple((key, redact_property(key, value)) for key, value in table.properties),
-                triggers=tuple(replace(t, definition=redact_sql(t.definition)) for t in table.triggers),
+                triggers=tuple(
+                    replace(t, definition=redact_sql(t.definition), function_ddl=redact_sql(t.function_ddl))
+                    for t in table.triggers
+                ),
                 unread=unread,
             )
             if not clean.ddl.strip():

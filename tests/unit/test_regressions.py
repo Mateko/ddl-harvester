@@ -114,7 +114,7 @@ def test_keys_that_could_not_be_read_are_said_to_be_missing() -> None:
         description: Any = ()
 
         def execute(self, sql: str, _: Any = None) -> None:
-            if "INFORMATION_SCHEMA.VIEWS" in sql:
+            if "INFORMATION_SCHEMA.VIEWS" in sql or sql.startswith("SHOW"):
                 raise PermissionError("denied")
             names, self.rows = {
                 "TABLES": (["TABLE_NAME", "TABLE_TYPE"], [("T", "BASE TABLE")]),
@@ -137,7 +137,7 @@ def test_keys_that_could_not_be_read_are_said_to_be_missing() -> None:
     catalog = SnowflakeCrawler(target, connection_factory=lambda _: Connection()).crawl(CrawlOptions())
     assert any("Could not read view definitions: denied" in d.message for d in catalog.diagnostics)
     [found] = catalog.all_tables()
-    assert "foreign keys" in found.unread, "this crawler reads no keys"
+    assert "foreign keys" in found.unread
     [event] = [json.loads(x) for x in HarvestResult(catalog, "p", 0).export("openlineage").splitlines()]
     assert event["dataset"]["facets"]["ddl_constraints"]["complete"] is False
 

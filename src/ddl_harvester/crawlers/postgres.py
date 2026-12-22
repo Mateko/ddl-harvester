@@ -15,6 +15,7 @@ from ddl_harvester.domain.models import (
     Column,
     Diagnostic,
     EngineKind,
+    EnumType,
     ForeignKey,
     Index,
     ObjectKind,
@@ -187,10 +188,17 @@ class PostgresCrawler(SqlCrawler):
         )
         trig_rows = (
             self._optional_query(
-                "SELECT c.relname, tr.tgname, pg_catalog.pg_get_triggerdef(tr.oid) AS tgdef "
+                "SELECT c.relname, tr.tgname, pg_catalog.pg_get_triggerdef(tr.oid) AS tgdef, "
+                "tr.tgenabled <> 'D' AS enabled, "
+                # built-in functions and those of an extension are there already
+                "CASE WHEN fn.nspname = 'pg_catalog' OR EXISTS (SELECT 1 FROM pg_catalog.pg_depend d "
+                "WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = tr.tgfoid AND d.deptype = 'e') "
+                "THEN '' ELSE pg_catalog.pg_get_functiondef(tr.tgfoid) END AS function_ddl "
                 "FROM pg_catalog.pg_trigger tr "
                 "JOIN pg_catalog.pg_class c ON c.oid = tr.tgrelid "
                 "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                "JOIN pg_catalog.pg_proc p ON p.oid = tr.tgfoid "
+                "JOIN pg_catalog.pg_namespace fn ON fn.oid = p.pronamespace "
                 "WHERE n.nspname = %s AND NOT tr.tgisinternal ORDER BY c.relname, tr.tgname",
                 (schema_name,),
                 diagnostics,
@@ -199,6 +207,19 @@ class PostgresCrawler(SqlCrawler):
             )
             if options.include_triggers
             else []
+        )
+        enum_rows = self._optional_query(
+            "SELECT t.typname, COALESCE(pg_catalog.obj_description(t.oid, 'pg_type'), '') AS comment, "
+            "ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = t.oid "
+            "ORDER BY e.enumsortorder) AS labels "
+            "FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace "
+            "WHERE n.nspname = %s AND t.typtype = 'e' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d "
+            "WHERE d.classid = 'pg_catalog.pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e') "
+            "ORDER BY t.typname",
+            (schema_name,),
+            diagnostics,
+            schema=schema_name,
+            reads=("enum types",),
         )
 
         cols_by_tbl: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -210,7 +231,12 @@ class PostgresCrawler(SqlCrawler):
         trigs_by_tbl: dict[str, list[Trigger]] = defaultdict(list)
         for row in trig_rows:
             trigs_by_tbl[str(row["relname"])].append(
-                Trigger(name=str(row["tgname"]), definition=str(row.get("tgdef") or ""))
+                Trigger(
+                    name=str(row["tgname"]),
+                    definition=str(row.get("tgdef") or ""),
+                    function_ddl=str(row.get("function_ddl") or "").strip(),
+                    enabled=bool(row.get("enabled", True)),
+                )
             )
 
         tables: list[TableObject] = []
@@ -283,7 +309,16 @@ class PostgresCrawler(SqlCrawler):
             )
             for s in seq_rows
         )
-        return SchemaObject(name=schema_name, tables=tuple(tables), sequences=sequences)
+        enums = tuple(
+            EnumType(
+                schema=schema_name,
+                name=str(e["typname"]),
+                values=tuple(str(v) for v in e.get("labels") or ()),
+                comment=str(e.get("comment") or ""),
+            )
+            for e in enum_rows
+        )
+        return SchemaObject(name=schema_name, tables=tuple(tables), sequences=sequences, enums=enums)
 
 
 def _group_pg_constraints(

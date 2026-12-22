@@ -70,7 +70,10 @@ class Server:
             line for line in result.export("sql", prefer_native_ddl=native).splitlines() if not line.startswith("--")
         )
         drop()
-        self.run(*(s for s in (part.strip() for part in re.split(r";[ \t]*\n", script + "\n")) if s))
+        if self.url.startswith("postgresql"):  # runs a script at once; the body of a function has semicolons too
+            self.run(script)
+        else:
+            self.run(*(s for s in (part.strip() for part in re.split(r";[ \t]*\n", script + "\n")) if s))
         drift = result.catalog.diff(self.crawl().catalog)
         assert not drift.has_changes, drift
 
@@ -126,6 +129,21 @@ def postgres() -> Iterator[Server]:
         "CREATE MATERIALIZED VIEW mat AS SELECT id, email FROM zparent",
         "CREATE UNIQUE INDEX mat_id ON mat (id)",
         "COMMENT ON MATERIALIZED VIEW mat IS 'it''s kept'",
+        "CREATE TYPE mood AS ENUM ('so-so', 'it''s fine')",
+        "ALTER TYPE mood ADD VALUE 'bad' BEFORE 'so-so'",
+        "COMMENT ON TYPE mood IS 'how it''s going'",
+        "CREATE TABLE feels (id int PRIMARY KEY, now mood DEFAULT 'so-so', before mood[], doc text, words tsvector)",
+        """CREATE FUNCTION touch() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN
+             NEW.id := NEW.id;
+             RETURN NEW;
+           END $$""",
+        "CREATE TRIGGER first BEFORE INSERT ON feels FOR EACH ROW EXECUTE FUNCTION touch()",
+        "CREATE TRIGGER off BEFORE UPDATE ON feels FOR EACH ROW WHEN (NEW.id > 1) EXECUTE FUNCTION touch()",
+        "ALTER TABLE feels DISABLE TRIGGER off",
+        """CREATE TRIGGER search BEFORE INSERT ON feels FOR EACH ROW
+           EXECUTE FUNCTION tsvector_update_trigger(words, 'pg_catalog.english', doc)""",
+        "CREATE TRIGGER into_view INSTEAD OF INSERT ON b_view FOR EACH ROW EXECUTE FUNCTION touch()",
     )
     yield db
     db.run(drop)
@@ -143,7 +161,19 @@ def test_postgres(postgres: Server) -> None:
     assert "NOT VALID" not in str(table(catalog, "achild").check_constraints)
     assert [s.name for s in catalog.schemas[0].sequences] == ["achild_id_seq"], "not the one of the identity column"
     assert flows(catalog, "a_view") == {("b_view", "id", "id"), ("achild", "pid", "id")}
+    [mood] = catalog.schemas[0].enums
+    assert (mood.name, mood.values, mood.comment) == ("mood", ("bad", "so-so", "it's fine"), "how it's going")
+    triggers = {t.name: t for t in table(catalog, "feels").triggers}
+    assert {name: (t.enabled, bool(t.function_ddl)) for name, t in triggers.items()} == {
+        "first": (True, True),
+        "off": (False, True),
+        "search": (True, False),
+    }, "a built-in function is there already"
+    assert result.export("sql").count("CREATE OR REPLACE FUNCTION") == 1
     postgres.recreates(result, lambda: postgres.run(f"DROP SCHEMA {SCHEMA} CASCADE"))
+    again = postgres.crawl().catalog
+    assert again.schemas[0].enums == catalog.schemas[0].enums
+    assert {t.name: t.triggers for t in again.all_tables()} == {t.name: t.triggers for t in catalog.all_tables()}
 
 
 def test_postgres_query_timeout(postgres: Server) -> None:

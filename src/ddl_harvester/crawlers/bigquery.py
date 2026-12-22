@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import importlib
+import re
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
+
+from sqlglot.dialects.bigquery import BigQuery
 
 from ddl_harvester.connections.models import ConnectionTarget
 from ddl_harvester.crawlers.base import (
@@ -14,6 +17,7 @@ from ddl_harvester.crawlers.base import (
     MissingDriverError,
     SchemaFilter,
 )
+from ddl_harvester.domain.ddl_synthesizer import quote_identifier
 from ddl_harvester.domain.models import (
     Column,
     Diagnostic,
@@ -25,6 +29,10 @@ from ddl_harvester.domain.models import (
     TableObject,
 )
 from ddl_harvester.domain.redaction import safe_error_message
+
+_BQ_SQL_TYPES: Final = {"RECORD": "STRUCT", "FLOAT": "FLOAT64"}
+"""Names of the API that SQL does not know."""
+_PLAIN_NAME: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 class BigQueryCrawler(DatabaseCrawler):
@@ -161,6 +169,18 @@ def _bq_partition_column(table: Any) -> str:
 
 
 def _format_bq_type(field: Any) -> str:
-    ftype = str(getattr(field, "field_type", "STRING"))
+    """The type as SQL has it, with the fields of a record: ``ARRAY<STRUCT<sku STRING, qty INT64>>``."""
+    ftype = str(getattr(field, "field_type", "STRING")).upper()
+    ftype = _BQ_SQL_TYPES.get(ftype, ftype)
+    if ftype == "STRUCT" and (inner := getattr(field, "fields", None)):
+        ftype = f"STRUCT<{', '.join(_format_bq_field(f) for f in inner)}>"
     mode = str(getattr(field, "mode", "NULLABLE")).upper()
     return f"ARRAY<{ftype}>" if mode == "REPEATED" else ftype
+
+
+def _format_bq_field(field: Any) -> str:
+    name = str(field.name)
+    if not _PLAIN_NAME.fullmatch(name) or name.lower() in BigQuery.Generator.RESERVED_KEYWORDS:
+        name = quote_identifier(name, EngineKind.BIGQUERY)
+    required = str(getattr(field, "mode", "NULLABLE")).upper() == "REQUIRED"
+    return f"{name} {_format_bq_type(field)}" + (" NOT NULL" if required else "")
