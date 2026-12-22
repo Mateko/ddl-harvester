@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Mateko/ddl-harvester/v0.1.0/spec/facets/DdlConstraintsDatasetFacet.json",
+  "title": "DdlConstraintsDatasetFacet",
+  "description": "What a table declares beyond the standard schema facet: keys, references, nullability and defaults. Custom OpenLineage dataset facet, key ddl_constraints.",
+  "$defs": {
+    "Reference": {
+      "type": "object",
+      "properties": {
+        "namespace": {"type": "string", "description": "Dataset namespace of the referenced table."},
+        "name": {"type": "string", "description": "Dataset name of the referenced table."},
+        "fields": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["namespace", "name", "fields"]
+    },
+    "DdlConstraintsDatasetFacet": {
+      "allOf": [
+        {"$ref": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/DatasetFacet"},
+        {
+          "type": "object",
+          "properties": {
+            "complete": {"type": "boolean", "description": "The schema facet lists every field of the dataset and this facet every key (they were read from the database's own catalog): what is missing does not exist."},
+            "primaryKey": {"type": "array", "items": {"type": "string"}},
+            "unique": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}, "fields": {"type": "array", "items": {"type": "string"}}},
+                "required": ["fields"]
+              }
+            },
+            "foreignKeys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {"type": "string"},
+                  "fields": {"type": "array", "items": {"type": "string"}},
+                  "references": {"$ref": "#/$defs/Reference"},
+                  "onDelete": {"type": "string"},
+                  "onUpdate": {"type": "string"}
+                },
+                "required": ["fields", "references"]
+              }
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}, "expression": {"type": "string"}},
+                "required": ["expression"]
+              }
+            },
+            "fields": {
+              "type": "array",
+              "description": "By field of the schema facet; a property that is absent is not known.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {"type": "string"},
+                  "nullable": {"type": "boolean"},
+                  "default": {"type": "string"},
+                  "identity": {"type": "boolean"},
+                  "generated": {"type": "boolean"}
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {"ddl_constraints": {"$ref": "#/$defs/DdlConstraintsDatasetFacet"}}
+}

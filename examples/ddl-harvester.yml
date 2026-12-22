@@ -1,0 +1,55 @@
+# Automated multi-database harvest manifest for ddl-harvester.
+# Run with: ddl-harvest batch examples/ddl-harvester.yml
+#
+# Credentials MUST be injected via environment variables (${VAR} or password_env) —
+# never commit plaintext passwords to version control.
+
+output_dir: ddl-reports
+workers: 4
+
+defaults:
+  formats: [json, html, mermaid, csv, sql, openlineage]
+  include_views: true
+  include_indexes: true
+  include_triggers: true
+  include_sequences: true
+  fetch_native_ddl: true
+  analyze_view_lineage: true
+
+targets:
+  # 1. Oracle via TNS alias (uses $TNS_ADMIN/tnsnames.ora automatically)
+  - name: oracle_dwh
+    target: "PROD_DW"
+    username: "${ORACLE_USER}"
+    password_env: "ORACLE_PASSWORD"
+    include_schemas: ["SALES", "FINANCE", "CORE_*"]
+    exclude_schemas: ["*_TMP", "*_STG_ARCHIVE"]
+    enabled: true
+
+  # 2. PostgreSQL via pg_service.conf or standard URI
+  - name: postgres_analytics
+    target: "postgresql://${POSTGRES_USER}@pg.corp.internal:5432/analytics?sslmode=require"
+    password_env: "POSTGRES_PASSWORD"
+    exclude_schemas: ["pg_partman", "audit_tmp"]
+    enabled: true
+
+  # 3. Microsoft SQL Server via ODBC (Windows / Kerberos Trusted Auth or SQL auth)
+  - name: mssql_erp
+    target: "mssql://${MSSQL_USER}@sql.corp.internal:1433/ERP"
+    password_env: "MSSQL_PASSWORD"
+    include_schemas: ["dbo", "billing", "inventory"]
+    enabled: true
+
+  # 4. Apache Hive via Kerberos
+  - name: hive_datalake
+    target: "hive://hive.corp.internal:10000/default"
+    auth_mechanism: "KERBEROS"
+    options:
+      kerberos_service_name: "hive"
+    include_schemas: ["raw_*", "curated_*", "mart_*"]
+    enabled: true
+
+  # 5. Local SQLite example (enabled=false by default)
+  - name: local_sqlite
+    target: "sqlite:///path/to/local.db"
+    enabled: false

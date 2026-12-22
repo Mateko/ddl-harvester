@@ -1,0 +1,36 @@
+{
+  "identity": [
+    {"scheme": "postgres", "host": "DB.corp", "port": null, "database": "shop", "schema": "sales", "table": "orders", "namespace": "postgres://db.corp:5432", "name": "shop.sales.orders"},
+    {"scheme": "oracle", "host": "ora.corp", "port": 2484, "database": "DWHPROD", "schema": "SALES", "table": "ORDERS", "namespace": "oracle://ora.corp:2484", "name": "DWHPROD.SALES.ORDERS"},
+    {"scheme": "mssql", "host": "sql.corp", "port": 1433, "database": "SalesDB", "schema": "dbo", "table": "Orders", "namespace": "mssql://sql.corp:1433", "name": "SalesDB.dbo.Orders"},
+    {"scheme": "mysql", "host": "my.corp", "port": 3306, "database": "shop", "schema": "shop", "table": "orders", "namespace": "mysql://my.corp:3306", "name": "shop.orders"},
+    {"scheme": "hive", "host": "hive.corp", "port": null, "database": "default", "schema": "analytics", "table": "events", "namespace": "hive://hive.corp:10000", "name": "analytics.events"},
+    {"scheme": "clickhouse", "host": "ch.corp", "port": null, "database": "default", "schema": "metrics", "table": "hits", "namespace": "clickhouse://ch.corp:8123", "name": "metrics.hits"},
+    {"scheme": "snowflake", "host": "acme-prod", "port": null, "database": "DWH", "schema": "MART", "table": "My Table", "namespace": "snowflake://acme-prod", "name": "DWH.MART.\"My Table\""},
+    {"scheme": "bigquery", "host": null, "port": null, "database": "acme-data", "schema": "mart", "table": "revenue", "namespace": "bigquery", "name": "acme-data.mart.revenue"},
+    {"scheme": "sqlite", "host": null, "port": null, "database": "/data/app.db", "schema": "main", "table": "users", "namespace": "sqlite:///data/app.db", "name": "users"},
+    {"scheme": "duckdb", "host": null, "port": null, "database": "/data/dw.duckdb", "schema": "mart", "table": "revenue", "namespace": "duckdb:///data/dw.duckdb", "name": "mart.revenue"},
+    {"scheme": "postgres", "host": "db", "port": 5432, "database": "shop", "schema": "sales", "table": "odd.name", "namespace": "postgres://db:5432", "name": "shop.sales.\"odd.name\""}
+  ],
+  "short": [
+    {"namespace": "postgres://db:5432", "name": "shop.sales.orders", "short": "sales.orders"},
+    {"namespace": "oracle://ora:1521", "name": "DWHPROD.SALES.ORDERS", "short": "sales.orders"},
+    {"namespace": "oracle://ora:1521", "name": "DWHPROD.SALES.MyTable", "short": "sales.MyTable"},
+    {"namespace": "postgres://db:5432", "name": "shop.sales.ORDERS", "short": "sales.ORDERS"},
+    {"namespace": "mysql://my:3306", "name": "shop.orders", "short": "shop.orders"},
+    {"namespace": "warehouse", "name": "raw.trades", "short": "raw.trades"}
+  ],
+  "same": [
+    {"a": "DWHPROD.SALES.ORDERS", "b": "dwhprod.sales.orders", "same": true},
+    {"a": "DWH.MART.\"My Table\"", "b": "dwh.mart.my table", "same": true},
+    {"a": "sales.orders", "b": "sales.order", "same": false}
+  ],
+  "resolve": [
+    {"name": "audit_log", "known": ["shop.public.audit_log", "shop.sales.orders"], "resolved": "shop.public.audit_log"},
+    {"name": "sales.orders", "known": ["DWH.SALES.ORDERS"], "resolved": "DWH.SALES.ORDERS"},
+    {"name": "orders", "known": ["shop.sales.orders", "shop.archive.orders"], "resolved": null},
+    {"name": "orders", "known": ["shop.sales.orders", "shop.sales.ORDERS"], "resolved": "shop.sales.orders"},
+    {"name": "Orders", "known": ["shop.sales.orders", "shop.sales.ORDERS"], "resolved": null},
+    {"name": "missing", "known": ["shop.sales.orders"], "resolved": null}
+  ]
+}

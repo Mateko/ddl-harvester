@@ -1,0 +1,177 @@
+[project]
+name = "ddl-harvester"
+version = "0.1.0"
+description = "Automated database DDL & metadata crawler for Oracle, PostgreSQL, SQL Server, Hive, MySQL, SQLite, Snowflake, BigQuery, DuckDB and ClickHouse — standalone and Entitix-ready."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = [
+    "ddl",
+    "database-crawler",
+    "schema-discovery",
+    "metadata-management",
+    "data-catalog",
+    "data-governance",
+    "data-lineage",
+    "openlineage",
+    "oracle",
+    "postgresql",
+    "mssql",
+    "hive",
+    "entitix",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Software Development :: Documentation",
+    "Typing :: Typed",
+]
+authors = [
+    { name = "Mateusz Pierzchała", email = "mateusz@pierzchala.eu" },
+    { name = "Entitix" },
+]
+requires-python = ">=3.12"
+dependencies = [
+    "networkx>=3.7",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "rich>=15.0.0",
+    "sqlglot>=30.41.0",
+    "typer>=0.29.5",
+]
+
+[project.urls]
+Homepage = "https://entitix.tech"
+"Data modeling in Entitix" = "https://entitix.tech/guides/data-lineage/"
+"Companion lineage-scanner" = "https://github.com/Mateko/lineage-scanner"
+
+[project.scripts]
+ddl-harvest = "ddl_harvester.cli.app:app"
+ddl-harvester = "ddl_harvester.cli.app:app"
+
+[project.optional-dependencies]
+oracle = [
+    "oracledb>=2.4",
+]
+postgres = [
+    "psycopg[binary]>=3.2",
+]
+mssql = [
+    "pymssql>=2.3",
+]
+mssql-odbc = [
+    "pyodbc>=5.2",
+]
+hive = [
+    "impyla>=0.19",
+]
+mysql = [
+    "pymysql>=1.1",
+]
+snowflake = [
+    "snowflake-connector-python>=3.12",
+]
+bigquery = [
+    "google-cloud-bigquery>=3.25",
+]
+duckdb = [
+    "duckdb>=1.1",
+]
+clickhouse = [
+    "clickhouse-connect>=0.8",
+]
+all = [
+    "ddl-harvester[oracle,postgres,mssql,hive,mysql,snowflake,bigquery,duckdb,clickhouse]",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    { include-group = "lint" },
+    { include-group = "test" },
+    { include-group = "audit" },
+]
+audit = [
+    "pip-audit>=2.10.1",
+]
+lint = [
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+test = [
+    "duckdb>=1.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "N", "SIM", "C4", "PL", "RUF",
+    "PERF", "PTH", "BLE", "S", "A", "TID", "TC", "RET", "PIE", "ISC",
+]
+ignore = [
+    "PLR2004",
+    "PLR0912", "PLR0915", "PLR0911", "PLR0913", "PLR0917",
+    "S101",
+    "TC001", "TC002", "TC003",
+    "RUF001", "RUF002", "RUF003",
+    "ISC001",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLR", "PLC", "N802", "PTH", "E501"]
+"src/ddl_harvester/exporters/html.py" = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.rules]
+possibly-unresolved-reference = "error"
+unused-ignore-comment = "warn"
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers --cov=ddl_harvester --cov-report=term-missing"
+testpaths = ["tests"]
+markers = ["integration: end-to-end tests exercising real database engines"]
+
+[tool.coverage.run]
+source = ["ddl_harvester"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 80
+exclude_also = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
