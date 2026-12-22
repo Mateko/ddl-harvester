@@ -261,7 +261,7 @@ output_dir: {tmp_path / "batch-ok"}
 workers: 1
 targets:
   - name: app_db
-    target: "{db}"
+    target: '{db}'
     formats: [json, openlineage]
 """,
         encoding="utf-8",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 from ddl_harvester import harvest
@@ -73,7 +74,7 @@ def run_demo(output_dir: Path) -> list[Path]:
     """Create a temporary SQLite sample database, crawl it, and export every supported format."""
     with tempfile.TemporaryDirectory(prefix="ddl-harvester-demo-") as tmp:
         db_path = Path(tmp) / "trading_demo.sqlite"
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn:  # an open file cannot be deleted on Windows
             conn.executescript(_DEMO_DDL)
         result = harvest(str(db_path), project="trading-demo")
         formats = sorted(available_exporters())
